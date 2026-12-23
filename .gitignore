@@ -1,0 +1,8 @@
+# Payroll data and exports contain personal information: never commit them
+payroll-backup-*.json
+*.xlsx
+*.xls
+*.csv
+*.pdf
+
+.claude/

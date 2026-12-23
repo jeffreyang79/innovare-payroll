@@ -1,0 +1,65 @@
+/* Colours taken from the Innovare logo. */
+:root {
+  --purple: #892b76;
+  --purple-dark: #6d215e;
+  --purple-tint: #f5ebf3;
+  --gold: #c69230;
+  --orange: #faa61a;
+  --blue: #006aa7;
+  --line: #e4d9e2;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: #2b2430; background: #faf7f9; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 8px 20px; background: #fff; border-bottom: 3px solid; border-image: linear-gradient(90deg, var(--blue), var(--purple) 50%, var(--orange)) 1; }
+.logo { display: block; }
+h1 { margin: 0; font-size: 18px; color: var(--purple); }
+h1 span { font-weight: 400; color: var(--gold); }
+h2 { margin: 0 0 12px; font-size: 16px; color: var(--purple); }
+nav { display: flex; gap: 4px; flex: 1; }
+header button { color: var(--purple); border-color: var(--line); }
+header button:hover { background: var(--purple-tint); }
+header nav button.active { background: var(--purple); border-color: var(--purple); color: #fff; }
+.backup { display: flex; gap: 6px; }
+main { padding: 16px 20px; }
+
+button { font: inherit; padding: 5px 12px; border: 1px solid #cfc0cc; border-radius: 4px; background: #fff; cursor: pointer; }
+button.primary { background: var(--purple); border-color: var(--purple); color: #fff; }
+button.primary:hover { background: var(--purple-dark); }
+input[type="checkbox"] { accent-color: var(--purple); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+input, select { font: inherit; padding: 4px 6px; border: 1px solid #cfc0cc; border-radius: 4px; background: #fff; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 10px; }
+.spacer { flex: 1; }
+#status { color: #5b6976; }
+.notice { padding: 8px 12px; background: #fff4d6; border: 1px solid #e8cd7a; border-radius: 4px; white-space: pre-line; }
+.hint { color: #5b6976; }
+
+.scroll { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; white-space: nowrap; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+th { background: var(--purple-tint); font-size: 12px; vertical-align: bottom; }
+th:first-child, td:first-child { text-align: left; position: sticky; left: 0; }
+td:first-child { background: #fff; }
+tfoot td { font-weight: 600; border-top: 2px solid var(--purple); border-bottom: 0; }
+#employeeTable th, #employeeTable td { text-align: left; }
+td small { display: block; color: #7a8794; font-size: 11px; white-space: normal; max-width: 150px; }
+td.empty { text-align: left; padding: 20px; color: #5b6976; }
+
+#payrollTable th, #payrollTable td { padding-left: 5px; padding-right: 5px; }
+.cell { display: inline-flex; align-items: center; }
+.cell input { width: 72px; text-align: right; -moz-appearance: textfield; appearance: textfield; }
+.cell input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.cell input.short { width: 62px; }
+.cell input.overridden { background: #fff1a8; border-color: #c9a400; }
+.cell input.missing { border-color: #d64545; background: #fff0f0; }
+.cell button { padding: 0 2px; border: 0; background: none; color: #8a6d00; display: none; }
+.cell input.overridden + button { display: inline; }
+
+form { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 16px; margin-bottom: 16px; max-width: 900px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.grid label { display: flex; flex-direction: column; gap: 3px; }
+fieldset { margin: 12px 0; border: 1px solid var(--line); border-radius: 4px; }
+fieldset label { margin-right: 16px; }
+.actions { display: flex; gap: 8px; }

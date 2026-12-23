@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Innovare Payroll — Singapore</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <img class="logo" src="assets/logo.svg" alt="Innovare — it's about people" width="80" height="56">
+    <h1>Payroll <span>Singapore</span></h1>
+    <nav>
+      <button type="button" data-view="payroll" class="active">Payroll run</button>
+      <button type="button" data-view="employees">Employees</button>
+    </nav>
+    <div class="backup">
+      <button type="button" id="backup">Backup</button>
+      <button type="button" id="restore">Restore</button>
+      <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <main>
+    <section id="view-payroll">
+      <div class="toolbar">
+        <label>Payroll month <input type="month" id="month" min="2026-01"></label>
+        <span id="status"></span>
+        <span class="spacer"></span>
+        <button type="button" id="recalc" title="Refresh this saved month from the latest employee details">Recalculate</button>
+        <button type="button" id="export" class="primary">Export to Excel</button>
+      </div>
+      <p id="notice" class="notice" hidden></p>
+      <div class="scroll">
+        <table id="payrollTable">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Gross Pay<br>(SGD)</th>
+              <th>EE CPF<br>(SGD)</th>
+              <th>SHG<br>(SGD)</th>
+              <th>Net Pay<br>(SGD)</th>
+              <th>ER CPF<br>(SGD)</th>
+              <th>SDL<br>(SGD)</th>
+              <th>FX Rate<br>(SGD per USD)</th>
+              <th>Gross Pay<br>(USD)</th>
+              <th>ER CPF<br>(USD)</th>
+              <th>SDL<br>(USD)</th>
+              <th>Mgt Fee<br>(USD)</th>
+              <th>WICA<br>(USD)</th>
+              <th>Total Invoice<br>(USD)</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+          <tfoot></tfoot>
+        </table>
+      </div>
+      <p class="hint">White boxes can be typed over. A yellow box has been overridden: press ↺ to go back to the calculated figure.</p>
+    </section>
+
+    <section id="view-employees" hidden>
+      <form id="employeeForm" autocomplete="off">
+        <h2 id="formTitle">Add employee</h2>
+        <div class="grid">
+          <label>Name <input name="name" required></label>
+          <label>Nationality
+            <select name="nationality">
+              <option value="SC">Singapore Citizen</option>
+              <option value="PR">Singapore PR</option>
+              <option value="OTHER">Others</option>
+            </select>
+          </label>
+          <label id="prDateField" hidden>PR date <input type="date" name="prDate"></label>
+          <label>Date of birth <input type="date" name="dob" required></label>
+          <label>Monthly pay rate (SGD) <input type="number" name="payRate" min="0" step="0.01" required></label>
+          <label>Mgt fee (USD) <input type="number" name="mgtFee" min="0" step="0.01" required></label>
+          <label>WICA rate (%) <input type="number" name="wicaRate" min="0" step="any" required></label>
+          <label>Start date <input type="date" name="startDate" required></label>
+          <label>End date <input type="date" name="endDate"></label>
+        </div>
+        <fieldset>
+          <legend>Self Help Group (tick all that apply, or none)</legend>
+          <label><input type="checkbox" name="shg" value="CDAC"> CDAC</label>
+          <label><input type="checkbox" name="shg" value="MBMF"> MBMF</label>
+          <label><input type="checkbox" name="shg" value="SINDA"> SINDA</label>
+          <label><input type="checkbox" name="shg" value="ECF"> ECF</label>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" class="primary">Save employee</button>
+          <button type="button" id="cancelEdit">Clear</button>
+        </div>
+      </form>
+
+      <div class="scroll">
+        <table id="employeeTable">
+          <thead>
+            <tr>
+              <th>Name</th><th>Nationality</th><th>Age</th><th>SHG</th><th>Pay rate (SGD)</th>
+              <th>Mgt fee (USD)</th><th>WICA %</th><th>Start</th><th>End</th><th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="vendor/exceljs.min.js"></script>
+  <script src="js/rules-sg.js"></script>
+  <script src="js/calc.js"></script>
+  <script src="js/logo.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
