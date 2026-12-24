@@ -1,33 +1,37 @@
-/* Screens and storage. All data stays in this browser (localStorage). */
+/*
+ * Screens and storage shared by all countries. Each country (country-*.js) supplies its
+ * columns, employee form and calculation. All data stays in this browser (localStorage).
+ */
 (function () {
   'use strict';
 
-  var KEY = 'payroll-sg-v1';
-  var NATIONALITY = { SC: 'Singapore Citizen', PR: 'Singapore PR', OTHER: 'Others' };
-  var MONEY_COLUMNS = ['gross', 'eeCpf', 'shg', 'netPay', 'erCpf', 'sdl', 'grossUsd', 'erCpfUsd', 'sdlUsd', 'mgtFee', 'wica', 'total'];
-  var COLUMNS = ['gross', 'eeCpf', 'shg', 'netPay', 'erCpf', 'sdl', 'fx', 'grossUsd', 'erCpfUsd', 'sdlUsd', 'mgtFee', 'wica', 'total'];
+  var COUNTRIES = { SG: CountrySG, PH: CountryPH };
+  var COUNTRY_KEY = 'payroll-country';
 
   var $ = function (sel) { return document.querySelector(sel); };
-  var data = load();
+  var country = COUNTRIES[localStorage.getItem(COUNTRY_KEY)] || CountrySG;
+  var data = null;
+  var form = null;
   var editingId = null;
   var current = null; // the month on screen: { month, saved, rows }
 
   /* ---------- storage ---------- */
 
   function load() {
-    var raw = localStorage.getItem(KEY);
-    if (!raw) return { employees: [], months: {} };
+    var empty = { employees: [], months: {} };
+    var raw = localStorage.getItem(country.key);
+    if (!raw) return empty;
     try {
       return JSON.parse(raw);
     } catch (e) {
       alert('Saved data could not be read. Restore from a backup file.');
-      return { employees: [], months: {} };
+      return empty;
     }
   }
 
   function persist() {
     try {
-      localStorage.setItem(KEY, JSON.stringify(data));
+      localStorage.setItem(country.key, JSON.stringify(data));
     } catch (e) {
       alert('Could not save: ' + e.message + '\nUse Backup now so nothing is lost.');
     }
@@ -55,16 +59,17 @@
   }
 
   function byName(a, b) { return a.employee.name.localeCompare(b.employee.name); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function keys() { return country.columns.map(function (c) { return c[0]; }); }
 
   /* ---------- payroll run ---------- */
 
   function newRow(employee) {
-    var row = { employee: JSON.parse(JSON.stringify(employee)), fx: null, overrides: {} };
-    return row;
+    return { employee: clone(employee), fx: null, overrides: {} };
   }
 
   function calculate(row) {
-    row.result = Calc.computeRow(RulesSG, row.employee, current.month, row);
+    row.result = country.compute(row, current.month, data.months);
   }
 
   function activeEmployees(month) {
@@ -78,6 +83,7 @@
     current = { month: month, saved: !!stored };
     if (stored) {
       current.rows = stored.rows;
+      if (country.recomputeSaved) current.rows.forEach(calculate);
     } else {
       current.rows = activeEmployees(month).map(newRow);
       current.rows.forEach(calculate);
@@ -94,34 +100,16 @@
   }
 
   function recalculate() {
-    if (!confirm('Refresh ' + current.month + ' from the latest employee details?\n\nFX rates and your overrides are kept. Employees no longer employed in this month are removed.')) return;
+    if (!confirm('Refresh ' + current.month + ' from the latest employee details?\n\nFX rates, pay items and your overrides are kept. Employees no longer employed in this month are removed.')) return;
     var previous = {};
     current.rows.forEach(function (r) { previous[r.employee.id] = r; });
     current.rows = activeEmployees(current.month).map(function (e) {
-      var row = newRow(e);
-      if (previous[e.id]) {
-        row.fx = previous[e.id].fx;
-        row.overrides = previous[e.id].overrides;
-      }
-      return row;
+      return Object.assign(newRow(e), previous[e.id], { employee: clone(e) });
     });
     current.rows.forEach(calculate);
     current.rows.sort(byName);
     saveMonth();
     renderPayroll();
-  }
-
-  function rowNotes(row) {
-    var e = row.employee, notes = [];
-    var bounds = Calc.monthBounds(current.month);
-    var days = Calc.workingDays(e, current.month);
-    if (days.worked < days.total) notes.push('Pro-rated: ' + days.worked + ' of ' + days.total + ' working days');
-    if (e.nationality === 'PR') {
-      if (e.prDate > bounds.last) notes.push('Not yet PR: no CPF');
-      else if (e.prDate > bounds.first) notes.push('PR from ' + e.prDate + ': check CPF');
-      else if (RulesSG.prYear(e.prDate, current.month) < 3) notes.push('PR year ' + RulesSG.prYear(e.prDate, current.month));
-    }
-    return notes;
   }
 
   function inputCell(row, key) {
@@ -140,7 +128,7 @@
   }
 
   function fillRow(tr, row) {
-    COLUMNS.forEach(function (key) {
+    keys().forEach(function (key) {
       var td = tr.querySelector('[data-col="' + key + '"]');
       var input = td.querySelector('input');
       if (!input) {
@@ -149,7 +137,7 @@
         input.value = row.fx == null ? '' : row.fx;
         input.classList.toggle('missing', !(row.fx > 0));
       } else {
-        input.value = row.result[key].toFixed(2);
+        input.value = row.result[key] == null ? '' : row.result[key].toFixed(2);
         input.classList.toggle('overridden', row.overrides[key] != null);
       }
     });
@@ -160,9 +148,9 @@
     foot.textContent = '';
     if (!current.rows.length) return;
     var tr = el('tr', {}, [el('td', { text: 'Total (' + current.rows.length + ')' })]);
-    COLUMNS.forEach(function (key) {
+    keys().forEach(function (key) {
       var value = '';
-      if (MONEY_COLUMNS.indexOf(key) !== -1) {
+      if (key !== 'fx') {
         var values = current.rows.map(function (r) { return r.result[key]; });
         // A partial USD total would mislead, so leave it blank until every FX rate is in.
         if (values.every(function (v) { return v != null; })) {
@@ -186,30 +174,46 @@
       'Not in this saved month: ' + missing.map(function (e) { return e.name; }).join(', ') + '. Press Recalculate to add.' : '';
   }
 
+  function nameCell(row, index) {
+    var cell = el('td', { text: row.employee.name });
+    country.notes(row, current.month).forEach(function (n) { cell.appendChild(el('small', { text: n })); });
+    if (country.rowButton) {
+      cell.appendChild(country.rowButton(row, current.month, data.months, function () {
+        updateRow($('#payrollTable tbody tr[data-index="' + index + '"]'));
+      }));
+    }
+    return cell;
+  }
+
   function renderPayroll() {
+    var head = $('#payrollTable thead tr');
+    head.textContent = '';
+    head.appendChild(el('th', { text: 'Name' }));
+    country.columns.forEach(function (c) { head.appendChild(el('th', { text: c[1] })); });
+
     var body = $('#payrollTable tbody');
     body.textContent = '';
     current.rows.forEach(function (row, index) {
-      var nameCell = el('td', { text: row.employee.name });
-      rowNotes(row).forEach(function (n) { nameCell.appendChild(el('small', { text: n })); });
-      var tr = el('tr', { 'data-index': index }, [nameCell]);
-      COLUMNS.forEach(function (key) {
-        var editable = key === 'fx' || Calc.OVERRIDABLE.indexOf(key) !== -1;
+      var tr = el('tr', { 'data-index': index }, [nameCell(row, index)]);
+      keys().forEach(function (key) {
+        var editable = key === 'fx' || country.overridable.indexOf(key) !== -1;
         tr.appendChild(editable ? inputCell(row, key) : el('td', { 'data-col': key }));
       });
       fillRow(tr, row);
       body.appendChild(tr);
     });
     if (!current.rows.length) {
-      body.appendChild(el('tr', {}, [el('td', { class: 'empty', colspan: 14, text: 'No employees in this month. Add them on the Employees tab.' })]));
+      body.appendChild(el('tr', {}, [el('td', { class: 'empty', colspan: country.columns.length + 1, text: 'No employees in this month. Add them on the Employees tab.' })]));
     }
     renderTotals();
     renderStatus();
   }
 
   function updateRow(tr) {
-    var row = current.rows[tr.dataset.index];
+    var index = tr.dataset.index;
+    var row = current.rows[index];
     calculate(row);
+    tr.replaceChild(nameCell(row, index), tr.firstChild);
     fillRow(tr, row);
     renderTotals();
     saveMonth();
@@ -250,7 +254,7 @@
 
   $('#month').addEventListener('change', function (ev) {
     var month = ev.target.value;
-    if (!month || month < RulesSG.firstMonth) {
+    if (!month || month < country.firstMonth) {
       ev.target.value = current.month;
       return;
     }
@@ -266,87 +270,62 @@
       return alert('Enter an FX rate for: ' + noFx.map(function (r) { return r.employee.name; }).join(', '));
     }
     saveMonth();
-    PayrollExport.download(current.month, current.rows).catch(function (e) {
+    country.exportFile(current.month, current.rows).catch(function (e) {
       alert('Export failed: ' + e.message);
     });
   });
 
   /* ---------- employees ---------- */
 
-  var form = $('#employeeForm');
-
-  function syncForm() {
-    var nationality = form.elements.nationality.value;
-    $('#prDateField').hidden = nationality !== 'PR';
-    form.elements.prDate.required = nationality === 'PR';
-    form.querySelectorAll('[name="shg"]').forEach(function (box) {
-      var blocked = nationality === 'OTHER' && RulesSG.foreignerFunds.indexOf(box.value) === -1;
-      box.disabled = blocked;
-      if (blocked) box.checked = false;
-    });
-  }
-
   function resetForm() {
     editingId = null;
     form.reset();
-    $('#formTitle').textContent = 'Add employee';
-    $('#cancelEdit').textContent = 'Clear';
-    syncForm();
+    form.querySelector('h2').textContent = 'Add employee';
+    form.querySelector('.cancel').textContent = 'Clear';
+    country.syncForm(form);
   }
 
   function editEmployee(employee) {
     resetForm();
     editingId = employee.id;
-    ['name', 'nationality', 'prDate', 'dob', 'payRate', 'mgtFee', 'wicaRate', 'startDate', 'endDate'].forEach(function (k) {
-      form.elements[k].value = employee[k];
-    });
-    form.querySelectorAll('[name="shg"]').forEach(function (box) {
-      box.checked = employee.shg.indexOf(box.value) !== -1;
-    });
-    $('#formTitle').textContent = 'Edit ' + employee.name;
-    $('#cancelEdit').textContent = 'Cancel';
-    syncForm();
+    country.fillForm(form, employee);
+    form.querySelector('h2').textContent = 'Edit ' + employee.name;
+    form.querySelector('.cancel').textContent = 'Cancel';
+    country.syncForm(form);
     form.scrollIntoView();
     form.elements.name.focus();
   }
 
-  form.elements.nationality.addEventListener('change', syncForm);
-  $('#cancelEdit').addEventListener('click', resetForm);
+  document.querySelectorAll('#view-employees form').forEach(function (f) {
+    f.addEventListener('change', function () { country.syncForm(f); });
+    f.querySelector('.cancel').addEventListener('click', resetForm);
+    f.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var employee = country.readForm(f);
+      employee.id = editingId || Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      if (!employee.name) return alert('Enter a name.');
+      if (employee.endDate && employee.endDate < employee.startDate) return alert('End date is before start date.');
 
-  form.addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    var f = form.elements;
-    var employee = {
-      id: editingId || Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      name: f.name.value.trim(),
-      nationality: f.nationality.value,
-      prDate: f.nationality.value === 'PR' ? f.prDate.value : '',
-      dob: f.dob.value,
-      shg: Array.from(form.querySelectorAll('[name="shg"]:checked')).map(function (b) { return b.value; }),
-      payRate: Number(f.payRate.value),
-      mgtFee: Number(f.mgtFee.value),
-      wicaRate: Number(f.wicaRate.value),
-      startDate: f.startDate.value,
-      endDate: f.endDate.value
-    };
-    if (!employee.name) return alert('Enter a name.');
-    if (employee.endDate && employee.endDate < employee.startDate) return alert('End date is before start date.');
-
-    var index = data.employees.findIndex(function (e) { return e.id === employee.id; });
-    if (index === -1) data.employees.push(employee);
-    else data.employees[index] = employee;
-    persist();
-    resetForm();
-    renderEmployees();
+      var index = data.employees.findIndex(function (e) { return e.id === employee.id; });
+      if (index === -1) data.employees.push(employee);
+      else data.employees[index] = employee;
+      persist();
+      resetForm();
+      renderEmployees();
+    });
   });
 
   function renderEmployees() {
+    var head = $('#employeeTable thead tr');
+    head.textContent = '';
+    var labels = ['Name'].concat(country.employeeColumns.map(function (c) { return c[0]; }), ['Start', 'End', '']);
+    labels.forEach(function (label) { head.appendChild(el('th', { text: label })); });
+
     var body = $('#employeeTable tbody');
     body.textContent = '';
-    var month = todayIso().slice(0, 7);
+    var ui = { money: money, today: todayIso() };
+    var month = ui.today.slice(0, 7);
     data.employees.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (e) {
-      var age = Math.floor((Number(todayIso().replace(/-/g, '')) - Number(e.dob.replace(/-/g, ''))) / 10000);
-      var nationality = NATIONALITY[e.nationality] + (e.nationality === 'PR' ? ' (' + e.prDate + ')' : '');
       var edit = el('button', { type: 'button', text: 'Edit' });
       var remove = el('button', { type: 'button', text: 'Delete' });
       edit.addEventListener('click', function () { editEmployee(e); });
@@ -358,25 +337,18 @@
         renderEmployees();
       });
       var ended = e.endDate && e.endDate < month + '-01';
-      body.appendChild(el('tr', {}, [
-        el('td', { text: e.name + (ended ? ' (left)' : '') }),
-        el('td', { text: nationality }),
-        el('td', { text: String(age) }),
-        el('td', { text: e.shg.join(', ') || '—' }),
-        el('td', { text: money(e.payRate) }),
-        el('td', { text: money(e.mgtFee) }),
-        el('td', { text: String(e.wicaRate) }),
-        el('td', { text: e.startDate }),
-        el('td', { text: e.endDate || '—' }),
-        el('td', {}, [edit, document.createTextNode(' '), remove])
-      ]));
+      var cells = [el('td', { text: e.name + (ended ? ' (left)' : '') })];
+      country.employeeColumns.forEach(function (c) { cells.push(el('td', { text: c[1](e, ui) })); });
+      cells.push(el('td', { text: e.startDate }), el('td', { text: e.endDate || '—' }),
+        el('td', {}, [edit, document.createTextNode(' '), remove]));
+      body.appendChild(el('tr', {}, cells));
     });
     if (!data.employees.length) {
-      body.appendChild(el('tr', {}, [el('td', { class: 'empty', colspan: 10, text: 'No employees yet.' })]));
+      body.appendChild(el('tr', {}, [el('td', { class: 'empty', colspan: labels.length, text: 'No employees yet.' })]));
     }
   }
 
-  /* ---------- views, backup, restore ---------- */
+  /* ---------- views, country, backup, restore ---------- */
 
   function show(view) {
     document.querySelectorAll('nav button').forEach(function (b) {
@@ -388,13 +360,35 @@
     else renderEmployees();
   }
 
+  function useCountry(code) {
+    country = COUNTRIES[code];
+    localStorage.setItem(COUNTRY_KEY, code);
+    data = load();
+    $('#country').value = code;
+    document.title = 'Innovare Payroll — ' + country.name;
+    document.querySelectorAll('#view-employees form').forEach(function (f) { f.hidden = true; });
+    form = $(country.form);
+    form.hidden = false;
+    resetForm();
+
+    var month = current ? current.month : todayIso().slice(0, 7);
+    if (month < country.firstMonth) month = country.firstMonth;
+    $('#month').min = country.firstMonth;
+    $('#month').value = month;
+    current = { month: month };
+    show(data.employees.length ? 'payroll' : 'employees');
+  }
+
   document.querySelectorAll('nav button').forEach(function (b) {
     b.addEventListener('click', function () { show(b.dataset.view); });
   });
 
+  $('#country').addEventListener('change', function (ev) { useCountry(ev.target.value); });
+
   $('#backup').addEventListener('click', function () {
-    var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    PayrollExport.save(blob, 'payroll-backup-' + todayIso() + '.json');
+    var copy = Object.assign({ country: country.code }, data);
+    var blob = new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' });
+    PayrollExport.save(blob, 'payroll-backup-' + country.code.toLowerCase() + '-' + todayIso() + '.json');
   });
 
   $('#restore').addEventListener('click', function () { $('#restoreFile').click(); });
@@ -405,24 +399,19 @@
     if (!file) return;
     file.text().then(function (text) {
       var restored = JSON.parse(text);
-      if (!Array.isArray(restored.employees) || typeof restored.months !== 'object') {
+      // Backups made before there was a country selector are Singapore ones.
+      var code = restored.country || 'SG';
+      if (!COUNTRIES[code] || !Array.isArray(restored.employees) || typeof restored.months !== 'object') {
         throw new Error('This is not a payroll backup file.');
       }
-      if (!confirm('Replace everything in the app with the contents of ' + file.name + '?')) return;
-      data = restored;
-      persist();
-      resetForm();
-      renderEmployees();
-      openMonth(current.month);
+      if (!confirm('Replace all ' + COUNTRIES[code].name + ' data with the contents of ' + file.name + '?')) return;
+      delete restored.country;
+      localStorage.setItem(COUNTRIES[code].key, JSON.stringify(restored));
+      useCountry(code);
     }).catch(function (e) { alert('Could not restore: ' + e.message); });
   });
 
   /* ---------- start ---------- */
 
-  var month = todayIso().slice(0, 7);
-  if (month < RulesSG.firstMonth) month = RulesSG.firstMonth;
-  $('#month').value = month;
-  current = { month: month };
-  syncForm();
-  show(data.employees.length ? 'payroll' : 'employees');
+  useCountry(country.code);
 })();
